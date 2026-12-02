@@ -7,7 +7,7 @@ import pytest
 torch = pytest.importorskip("torch")
 
 from fish.baselines import RuleBasedAgent  # noqa: E402
-from fish.chooser import NetAgent, choose, score_moves  # noqa: E402
+from fish.chooser import NetAgent, RuleNetAgent, choose, score_moves  # noqa: E402
 from fish.cards import N_CARDS, N_PLAYERS, N_SETS, mask_to_cards  # noqa: E402
 from fish.engine import Ask, Declare, validate_action  # noqa: E402
 from fish.env import FishEnv  # noqa: E402
@@ -165,3 +165,15 @@ def test_net_agent_plays_whole_games_against_the_rule_player():
     agent = NetAgent(small_net(), **FAST)
     margin, wins = compare(agent, RuleBasedAgent(), games=2, seed=3)
     assert -9 <= margin <= 9 and 0.0 <= wins <= 1.0
+
+
+def test_solver_with_rules_on_top_plays_whole_games():
+    agent = RuleNetAgent(small_net(), sure_first=True, early_declare=False, **FAST)
+    margin, wins = compare(agent, RuleBasedAgent(), games=2, seed=5)
+    assert -9 <= margin <= 9 and 0.0 <= wins <= 1.0
+    # with both rules off it is the plain solver
+    env = FishEnv()
+    view = env.reset(seed=0)
+    plain = NetAgent(small_net(), **FAST).act(view, np.random.default_rng(0))
+    same = RuleNetAgent(small_net(), **FAST).act(view, np.random.default_rng(0))
+    assert plain == same

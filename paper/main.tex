@@ -25,6 +25,7 @@
 \usepackage{microtype}
 \usepackage{xcolor}
 \usepackage{pgfplots}
+\usepackage{float}
 \pgfplotsset{compat=1.17}
 
 \hypersetup{colorlinks=true, linkcolor=black, citecolor=blue!45!black, urlcolor=blue!45!black}
@@ -42,17 +43,17 @@
 % ---------------------------------------------------------------------------
 % E-mail addresses: replace the two placeholders on the next two lines.
 % ---------------------------------------------------------------------------
-\newcommand{\emailJonathan}{EMAIL-1@stanford.edu}
-\newcommand{\emailMingchuan}{EMAIL-2@stanford.edu}
+\newcommand{\emailMingchuan}{mcheng27@stanford.edu}
+\newcommand{\emailJonathan}{jzhao222@stanford.edu}
 
 \author{%
+  Mingchuan Cheng \\
+  Stanford University \\
+  \texttt{\emailMingchuan} \\
+  \And
   Jonathan Zhao \\
   Stanford University \\
   \texttt{\emailJonathan} \\
-  \And
-  Mingchuan Chen \\
-  Stanford University \\
-  \texttt{\emailMingchuan} \\
 }
 
 \begin{document}
@@ -60,10 +61,9 @@
 \maketitle
 
 \begin{abstract}
-  Fish (also called Literature) is a six-player team card game in which players
-  locate hidden cards by asking opponents for them and score by declaring
-  exactly who holds every card of a set.  We treat it as a partially observable
-  decision problem.  Every agent tracks what the public history proves with a
+  Fish is a six-player team card game where players try to
+  locate hidden cards by asking opponents for them, with the goal of figuring out where the hidden cards are.  We treat it as a partially observable
+  decision problem. Every agent tracks what the public history proves with a
   constraint store, represents the remaining uncertainty by a weighted sample of
   complete deals, and chooses a move by one-step lookahead over its possible
   outcomes.  Within this framework we compare a hand-written evaluation of
@@ -80,85 +80,75 @@
 
 \section{Introduction}
 
-Fish, also known as Literature, is played by six players in two teams of three
-with a 54-card deck divided into nine sets of six cards.  On a turn a player
+Fish, also known as Literature, is played by six players in two teams of three. 
+The 54-card deck is divided into nine sets of six cards: 2-7 of each suit, 9-A of each suit and the 4 8s and 2 Jokers. On a turn a player
 asks one opponent for a specific card.  A team scores a set by \emph{declaring}
 which of its members holds each of the six cards, and a wrong declaration gives
 the set to the other team.  Every question and answer is public, so the game is
-an exercise in inference: each ask reveals something about the asker's own
-hand, a failed ask rules a card out of two hands, and a player must judge when
-its team knows enough to declare before the opponents take the cards away.
+about inference: every turn, something is revealed about the asker's own
+hand (See Section 3: Rules), an unsuccessful ask rules a card out of two hands. A player must also judge whether they have enough information to make a declaration. 
 
-Fish is a demanding test bed for decision making under uncertainty.  The
-hidden state is large: at the start, one player's view is
-consistent with $45!/(9!)^5 \approx 1.9 \times 10^{28}$ deals.  Observations
-carry hard logical information as well as soft behavioural information, since
-players tend to ask about sets in which they hold several cards.  Teammates
-cannot communicate except through their public moves.  And a game lasts about
-100 moves, while reward arrives only when a set is declared.
+Fish is a prime example of what we have learnt this course - how to choose the best action given the current state.  The
+hidden state is extremely large: at the start, one player's view is
+consistent with $45!/(9!)^5 \approx 1.9 \times 10^{28}$ deals.  Each observation limits this search space; they carry hard logical information as well as soft behavioural information (
+players may tend to ask about sets in which they hold several cards).  Teammates
+cannot communicate except through their public moves.  A game lasts about
+100 moves, and rewards are based on successful sets declared.
 
-We build agents in three layers.  The first maintains everything that can be
-\emph{proved} about the deal.  The second samples complete deals consistent
-with those facts and weights them by how well they explain the asks seen so
-far, which gives probabilities for where each card is.  The third evaluates
-candidate moves by looking one step ahead: an ask succeeds or fails, a
-declaration is right or wrong, and the value of each resulting position is
-weighted by its probability.  All our agents share the first two layers.  They
-differ in how a position is evaluated.\footnote{Code and training logs:
+We build agents in three layers.  
+\begin{itemize}
+    \item The first layer tracks all the hard logical information. E.g. which cards definitely belong to/do not belong to a player.
+    \item The second layer samples the possible deals (based on the first agent's hard restrictions) and gives a weighting based on how likely it is from soft, behavioural patterns.
+    \item The third layer performs a one-step look-ahead to choose the next move. The value of each position is weighted by the probability calculated by the second agent.
+\end{itemize}
+Every agents share the first two layers but differ in how moves are evaluated.\footnote{Code and training logs:
 \url{https://github.com/mcc-cheng/fishy-RL}}
 
-The paper makes three contributions: an environment for Fish with a sound
-constraint store and a sampler of the deals consistent with it
-(Sections~\ref{sec:game} and~\ref{sec:belief}); a value function factored into
-one prediction per set, trained by TD($\lambda$) self-play after a warm start
-on the games of a hand-written heuristic, which beats that heuristic
-(Sections~\ref{sec:solver} and~\ref{sec:experiments}); and a negative result,
-in that three variants of a single large network over per-card inputs stayed at
-the level of a rule-based player with a similar budget
+We make three contributions in the paper. We build a working environment for Fish with a sound, hard
+constraint store and a way to generate possible deals that fit all the known facts
+(Sections~\ref{sec:game} and~\ref{sec:belief}). We build a value function , which is trained by TD($\lambda$) self-play after a warm start
+on the games of a hand-written heuristic, which beats that heuristic it learns from. 
+(Sections~\ref{sec:solver} and~\ref{sec:experiments}). Finally, we demonstrate a negative result:
+a single large network which sees the whole game and outputs a single value does not beat the heuristic-based player (under a similar training budget). 
 (Section~\ref{sec:experiments}).
 
 \section{Related work}
 
-Our training recipe is that of TD-Gammon \citep{tesauro1995}: a neural value
-function over afterstates, trained on the $\lambda$-returns
-\citep{sutton1988,suttonbarto2018} of self-play games and used with shallow
-lookahead.  Later systems scaled self-play to deep networks and tree search
-\citep{silver2018}; we use thousands of games on a single CPU.  Card games with
+Our training recipe is inspired by a few key trades from TD-Gammon (an engine that plays Backgammon) \citep{tesauro1995}, namely, a neural value
+function over afterstates, trained on the $\lambda$-returns (a weighted average of the reward of the next move and final winner)
+\citep{sutton1988,suttonbarto2018}. The agent learns by playing against itself, and we only search one move ahead each time.  Later systems, like AlphaZero, scaled self-play to much deeper networks and tree search
+\citep{silver2018}. Given computational,  we use thousands of games on a single CPU.
+\newline\newline
+In general, card games with
 hidden information are often played by
-determinization, which samples complete deals consistent with what is known and
-solves each as if all cards were visible \citep{ginsberg2001,long2010}, despite
-the problem of strategy fusion \citep{frank1998}, or by information-set Monte
-Carlo tree search \citep{cowling2012}.  We also sample complete deals, but use
-them as a particle belief in the sense of online POMDP planning
-\citep{kaelbling1998,silver2010,kochenderfer2022}, to obtain outcome
-probabilities and summary statistics.  Equilibrium-finding methods have reached
-expert level in poker \citep{zinkevich2007,moravcik2017,brown2019}, an
-adversarial game, and the Hanabi challenge \citep{bard2020} studies
-cooperative play in which moves double as signals; Fish combines the two.  We
-are not aware of published work on Fish itself.
+determinization, which samples complete deals consistent with known information and
+solves it assuming all cards were visible \citep{ginsberg2001,long2010}. This suffers from the problem of strategy fusion, where programs produce overconfident plans because they assume it will know the right move later \citep{frank1998}. We also sample complete deals, but instead, we treat them as a particle belief in the sense of online POMDP planning
+\citep{kaelbling1998,silver2010,kochenderfer2022}. 
+\newline\newline
+Fish is a combination of an \textit{adversarial } and a \textit{cooperative} game. Poker, the former, has been solved to an expert level by equilibrium-finding methods \citep{zinkevich2007,moravcik2017,brown2019}. The Hanabi challenge \citep{bard2020} has led to advacements in
+cooperative play in which moves double as signals. We
+are not aware of any published work on Fish itself.
 
 \section{Fish as a decision problem}
 \label{sec:game}
 
 \paragraph{Rules.}
-The deck is the 52 standard cards and two jokers, divided into nine sets of
+The deck we use is the standard 52 cards + jokers, divided into nine sets of
 six: the low cards (2--7) and the high cards (9--ace) of each suit, and the
-four eights with the jokers.  Six players sit in a circle with
+four eights with the two jokers.  Six players sit in a circle with
 teammates alternating and receive nine cards each.  The player to move either
 asks or declares.
 
-An \emph{ask} names an opponent who holds at least one card, and a specific
+An \emph{ask} names an opponent who still has at least one card, and asks for a specific
 card.  The asker must hold another card of the same set and must not hold the
 card itself.  If the opponent has the card it changes hands and the asker moves
 again; otherwise the turn passes to the opponent who was asked.
 
 A \emph{declaration} names a set and, for each of its six cards, the teammate
-who holds it.  If every card is where the declarer says, the declarer's team
-scores the set; otherwise the other team does.  Either way the six cards leave
+who holds it.  If the declarer gets it completely right, his team wins the set; otherwise the other team does.  Either way the six cards leave
 the game and the declarer keeps the turn.  A player without cards passes the
 turn to the next teammate who has some.  The game ends when all nine sets have
-been declared; a team's payoff is its sets won minus its sets lost, an odd
-number from $-9$ to $9$.
+been declared; a team's final score is its sets won minus its sets lost.
 
 Everything except the hands is public: every ask and its outcome, every
 declaration and whether it was right, and the number of cards in each hand.
@@ -172,7 +162,7 @@ transitions are deterministic given the hidden hands.  Each player observes its
 own hand and the public history.  With six decision makers and team payoffs
 this is a partially observable stochastic game \citep{hansen2004}.  From the
 point of view of one player, with the other five following fixed policies, it
-is a POMDP \citep{kaelbling1998}, and this is the view we take: each agent
+is a POMDP \citep{kaelbling1998}. Indeed, this is how we model it: each agent
 maintains a belief over deals and chooses moves to maximise its team's expected
 final margin.  The action set is large because a set can be declared in
 $3^6 = 729$ ways, but only a few moves are worth considering in any position
@@ -182,38 +172,51 @@ $3^6 = 729$ ways, but only a few moves are worth considering in any position
 \label{sec:belief}
 
 \paragraph{Constraint store.}
-For every player $p$ the store holds the set of cards $p$ may hold, the hand
-size, and a lower bound $m_{p,h}$ on the number of cards of each set $h$ in
-$p$'s hand.  An ask by player $a$ for card $c$ of set $h$ shows that $a$ does
-not hold $c$ and that $m_{a,h} \ge 1$.  If the ask fails, the player asked does
+This is the first layer, modelling what is certain about each player. For every player $p$ the store holds the set of cards $p$ may hold, the hand
+size, and a value $m_{p,h}$ on the minimum number of cards of a set $h$ in
+$p$'s hand.  
+\newline\newline
+When player $a$ asks for card $c$ of set $h$, it shows that $a$ does
+not hold $c$ and that $m_{a,h} \ge 1$.  If the ask fails, the player who was asked does
 not hold $c$ either; if it succeeds, $c$ is now in $a$'s hand and the bounds
-and hand sizes are adjusted.  A declaration removes its set.  After every
-update, five inference rules are applied until nothing changes: (i)~a card with
-a single possible holder is held by that player; (ii)~a player whose located
-cards fill the hand holds nothing else; (iii)~a player who can hold only
-$m_{p,h}$ cards of set $h$ holds all of them; (iv)~a player who can hold only
-as many cards as the hand size holds all of them; and (v)~if the lower bounds
+and hand sizes are adjusted.  A declaration removes all of the 6 cards from the store.  
+\newline\newline
+After every
+update, five inference rules are applied until nothing changes
+\begin{itemize}
+    \item a card with
+a single possible holder is held by that player
+    \item a player whose located
+cards fill the hand holds nothing else
+    \item a player who can hold only
+$m_{p,h}$ cards of set $h$ holds all of them;
+    \item a player who can hold only
+as many cards as the hand size holds all of them
+    \item if the lower bounds
 add up to the hand size, the player holds exactly $m_{p,h}$ cards of each set.
-Every rule is sound, so the true deal always satisfies the store.  Each agent
+\end{itemize}
+Each agent
 keeps a private store, initialised with its own hand, and a public one without
 it, which describes what everybody knows.
 
 \paragraph{Sampled deals.}
-The store leaves most cards unlocated, so an agent also samples $N$ complete
-deals that satisfy it.  A sequential sampler assigns the unlocated cards one at
-a time, most constrained first, choosing among the admissible holders in
-proportion to their free capacity and recording the probability $q$ of the deal
-it produces.  Resampling with weights $1/q$ corrects towards the uniform
-distribution over consistent deals.  A Markov chain of pair swaps and
-three-cycles, each accepted whenever the store remains satisfied, then removes
-duplicates and residual bias; its proposals are symmetric, so the uniform
-distribution is stationary.
+The store leaves most cards unknown, so our second-layer agent samples $N$ complete
+deals that satisfy the hard constraints in three steps.
+\begin{itemize}
+    \item A sequential sampler assigns unlocated cards one at
+a time to players in order of which card is most constrained first. Then, it chooses among the admissible holders in
+proportion to their free capacity. If Bob has 3 open slots and Carol has 1, Bob gets the card with probability $\tfrac{3}{4}$, recording the probability $q$ (the product of deal probabilities) of the deal
+it produces.
+    \item  Importance Resampling. Give each deal a weight $1/q$ to ensure the result is approximately uniform.
+    \item Finally, to reduce bias, we use a Markov chain of pair swaps and
+three-cycles to randomly swap some cards, provided it satisfies the hard constraints.
+\end{itemize}   
+These $N$ deals are the particles. 
 
-\paragraph{Reading behaviour.}
-Uniform weights ignore why players ask what they ask.  We model a player as
-choosing the set to ask about with probability proportional to $k^{\alpha}$,
-where $k$ is the number of cards of that set in the player's hand, and weight a
-sampled deal $d$ by
+\paragraph{Bayesian Updating.}
+Based on many hours playing fish, a player is more likely to ask for a set if they hold more cards in a set (because it is more likely they get it right). We model the probability to be proportional to $k^{\alpha}$,
+where $k$ is the number of cards of that set in the player's hand, and therefore the weight of a
+sampled deal $d$ is
 \begin{equation}
   w(d) \;\propto\; \prod_{(a,h)} \max\{1,\, k_{a,h}(d)\}^{\alpha} ,
 \end{equation}
@@ -233,7 +236,7 @@ guess when a declaration is forced because no ask is legal.  They differ in
 everything else.
 
 The \emph{rule-based} player asks for a card that it knows an opponent holds
-whenever it may, choosing at random among such asks, and otherwise asks a
+whenever it may, if there are multiple, chooses at random among such asks, and otherwise asks a
 random legal question.
 
 The \emph{heuristic} player uses the weighted deals of
@@ -242,8 +245,7 @@ holds with probability $p$ as
 \begin{equation}
   p\,g \;-\; (1-p)\,\tau_j , \qquad g = \tfrac{1}{3} ,
 \end{equation}
-where $g$ is the worth of one card when a set is scored from $-1$ (the
-opponents hold all six cards) to $+1$.  The threat
+where $g$ is the worth of one card when a set is scored from $-1$ to $+1$.  The threat
 $\tau_j = g \max_h e_h\,\pi_{j,h}$ estimates what $j$ can take back with the
 turn: $\pi_{j,h}$ is the probability that $j$ holds a card of set $h$ and may
 therefore ask about it, and $e_h$ is the largest probability with which public
@@ -251,8 +253,7 @@ information places a card of $h$ in the hand of one particular member of the
 asker's team.  Declaring set $h$ with its most likely assignment, of
 probability $q$, scores $(2q-1) - u_h$, where $u_h \in [-1,1]$ is the current
 worth of the set, computed from the expected number of its cards held by the
-team.  The heuristic plays the highest-scoring move.  It looks one step ahead
-with fixed formulas, and nothing in it is learned.
+team.  The heuristic players looks one step ahead with these fixed formulae, and plays the highest-scoring move. 
 
 \section{A learned evaluation}
 \label{sec:solver}
@@ -262,16 +263,13 @@ and the one-step lookahead but replaces the heuristic's formulas with a value
 function trained from games.
 
 \paragraph{Describing a position one set at a time.}
-We do not present the whole position to one network.  Each undeclared set $h$
+The network looks at one set at a time.  Each undeclared set $h$
 is described by a vector $\phi_h(b) \in [0,1]^{21}$ computed from the player's
 belief $b$, that is, from its two stores and its weighted deals
 (Table~\ref{tab:features}).  Thirteen entries describe the set and eight
-describe the position as a whole.  All are expressed relative to the player
-(``my team'', ``the opponents''), so one function serves all six seats, and
-none refers to a particular card or suit, so the same function serves all nine
-sets.
+describe the position as a whole.  The same function can be applied to any player or card, since everything is expressed relative to the player, card or suit. 
 
-\begin{table}[t]
+\begin{table}[H]
   \caption{The 21 inputs that describe one set $h$ from one player's point of
     view, all in $[0,1]$ (card counts are divided by six).  Probabilities and
     expectations are over the weighted deals of Section~\ref{sec:belief}.}
@@ -313,28 +311,26 @@ plus the predictions for the sets still in play,
 where $\Delta(b)$ is the current score difference and $\mathcal{L}(b)$ the set
 of undeclared sets.
 
-To move, the solver scores each candidate $a$ by its expected value one step
+For each move, the solver scores each candidate $a$ by its expected reward one step
 ahead,
 \begin{equation}
   Q(b,a) \;=\; p_a\,V_\theta(b_a^{+}) + (1-p_a)\,V_\theta(b_a^{-}) .
   \label{eq:lookahead}
 \end{equation}
-For an ask, $p_a$ is the probability that the opponent holds the card,
+where $p_a$ is the probability that the opponent holds the card,
 $b_a^{+}$ is the belief after a success and $b_a^{-}$ the belief after a
-failure, in which the turn has passed to that opponent.  Each is obtained by
-applying the hypothetical observation to the stores and keeping the sampled
-deals in which that outcome occurs.  For a declaration, $p_a$ is the
+failure.  These are obtained by
+applying the hypothetical observation to the stores and keeping the particles (sampled deals) in which that outcome occurs.  For a declaration, $p_a$ is the
 probability of the most likely assignment, multiplied by
 $n_{\mathrm{eff}}/(n_{\mathrm{eff}}+1)$, where
-$n_{\mathrm{eff}} = 1/\sum_n w_n^2$ is the effective sample size, so that an
-unproven declaration is never treated as certain.  The candidates are the ten
+$n_{\mathrm{eff}} = 1/\sum_n w_n^2$ is the effective sample size.  The candidates are the ten
 asks most likely to succeed and, for every set that the team may hold
 completely, its most likely declaration.  A declaration that the store proves
 correct is played at once.
 
 \paragraph{Training.}
 The network is trained with TD($\lambda$) on afterstates.  After each move we
-record the resulting position from the mover's point of view, that is,
+record the resulting position from the mover's point of view, i.e.
 $\phi_h$ for every undeclared set.  When a set is declared, the team that
 scores it receives a reward of $+1$ for that set and the other team $-1$.  Let
 $b_1, \dots, b_K$ be the recorded positions of a game.  Writing everything from
@@ -365,22 +361,22 @@ played instead of the best move, with $\varepsilon$ decreasing linearly from
 $0.10$ to $0.02$.  The solver samples $N = 48$ deals per decision and the
 heuristic 100.  The implementation uses Python with PyTorch
 \citep{paszke2019}; generating and learning from the 2,000 games took 53
-minutes on a laptop CPU.
+minutes on my laptop's CPU.
 
 \section{Experiments}
 \label{sec:experiments}
 
 \paragraph{Protocol.}
 We compare two players by seating one at the even seats and the other at the
-odd seats.  Because the deal strongly affects the result, every deal is played
+odd seats.  Because some starting hands are just better than others, every deal is played
 twice with the teams exchanged and the two results are averaged.  We report the
-mean set margin per game (sets won minus sets lost, out of nine) with a 95\%
-confidence interval over deals (normal approximation), and the fraction of
-games won.  An evaluation uses 200 deals, that is, 400 games, unless stated
+mean set margin per game (sets won - sets lost) with a 95\%
+confidence interval over deals with a normal approximation, and the fraction of
+games won.  An evaluation uses 200 deals (400 games), unless stated
 otherwise.  The solver plays greedily with $N = 48$, the heuristic uses
 $N = 150$, and games are stopped after 3,000 moves.
 
-\begin{table}[t]
+\begin{table}[H]
   \caption{The solver after 2,000 training games against each baseline, over
     400 games on 200 deals.  Margins are in sets per game, with 95\% confidence
     intervals over deals.}

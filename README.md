@@ -50,6 +50,16 @@ The players you can name with `--player` and `--against`:
 | `heuristic` | Hand-written scoring of moves; nothing is learned |
 | `rule` | Asks for cards it knows about, otherwise asks at random |
 | `random` | Asks at random |
+| `solver-sure-first` | The solver, but it always takes a card it is sure of first (to test that rule) |
+| `solver-no-early-declare` | The solver, but it never declares an unproven set by choice (to test that rule) |
+
+To see *how* the solver plays differently, not only how often it wins:
+
+```bash
+.venv/bin/python scripts/insights.py
+```
+
+This replays 100 games against the heuristic. Each time the solver has a real choice, it asks the heuristic what it would have played in the same position and compares the two moves. The summary is printed and saved to `results/insights.txt`.
 
 ### 3. Use it at the table
 
@@ -174,6 +184,7 @@ It is the opponent the solver trains against and the bar the solver has to clear
 |---|---|
 | `scripts/train.py` | Trains the network |
 | `scripts/evaluate.py` | Plays one player against others and reports the results |
+| `scripts/insights.py` | Compares the solver's moves with the heuristic's, position by position |
 | `scripts/solve.py` | The interactive program |
 | `fish/cards.py`, `fish/engine.py` | Card names and the rules of the game |
 | `fish/env.py` | Runs a complete simulated game |

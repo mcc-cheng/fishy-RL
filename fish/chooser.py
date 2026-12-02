@@ -257,3 +257,35 @@ class NetAgent:
     def act(self, view: View, rng: np.random.Generator) -> Action:
         return choose(self.net, view.know, view.public, view.player, view.hand, rng,
                       **self.options)[0]
+
+
+class RuleNetAgent(NetAgent):
+    """The solver with a hand-written rule laid over the network's choice, to
+    test whether the rule makes it stronger or weaker.
+
+    * ``sure_first``: when the player knows for certain that an opponent holds
+      a card it may ask for, it asks for such a card (the one the network
+      likes best) before anything else;
+    * ``early_declare=False``: while it still has an ask, it never declares a
+      set that is not proven.
+    """
+
+    def __init__(self, net: ValueNet, name: str = "solver", sure_first: bool = False,
+                 early_declare: bool = True, **options) -> None:
+        super().__init__(net, name, **options)
+        self.sure_first = sure_first
+        self.early_declare = early_declare
+
+    def act(self, view: View, rng: np.random.Generator) -> Action:
+        moves = score_moves(self.net, view.know, view.public, view.player, view.hand, rng,
+                            **self.options)
+        asks = [m.action for m in moves if isinstance(m.action, Ask)]  # best first
+        if self.sure_first:
+            known = view.know.known
+            for a in asks:
+                if known[a.target] >> a.card & 1:
+                    return a
+        if (not self.early_declare and asks and isinstance(moves[0].action, Declare)
+                and certain_declaration(view.know, view.player) is None):
+            return asks[0]
+        return moves[0].action

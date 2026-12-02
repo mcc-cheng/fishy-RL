@@ -8,6 +8,8 @@
 Players:
 
     solver      the trained value network (needs --checkpoint and PyTorch)
+    solver-sure-first        the solver, but it always takes a card it is sure of first
+    solver-no-early-declare  the solver, but it never declares an unproven set by choice
     heuristic   hand-written scoring, nothing learned
     rule        asks for cards it knows about, otherwise random
     random      random legal asks
@@ -39,7 +41,7 @@ from fish.env import duel  # noqa: E402
 from fish.heuristic import HeuristicAgent  # noqa: E402
 
 FIELDS = ["player", "opponent", "game", "deal", "margin", "length", "truncated", "seconds"]
-PLAYERS = ("solver", "heuristic", "rule", "random")
+PLAYERS = ("solver", "solver-sure-first", "solver-no-early-declare", "heuristic", "rule", "random")
 _cache: dict = {}
 
 
@@ -52,20 +54,25 @@ def make_player(kind: str, opts: dict):
             _cache[kind] = RuleBasedAgent()
         elif kind == "heuristic":
             _cache[kind] = HeuristicAgent(opts["heuristic_particles"], opts["alpha"])
-        elif kind == "solver":
+        elif kind.startswith("solver"):
             import torch
 
-            from fish.chooser import NetAgent
+            from fish.chooser import NetAgent, RuleNetAgent
             from fish.value_net import load
 
             torch.set_num_threads(1)
             net, info = load(opts["checkpoint"])
-            _cache[kind] = NetAgent(
-                net,
-                n_particles=opts["particles"] or int(info.get("particles", 64)),
-                max_asks=opts["max_asks"] or int(info.get("max_asks", 12)),
-                alpha=opts["alpha"],
-            )
+            options = {
+                "n_particles": opts["particles"] or int(info.get("particles", 64)),
+                "max_asks": opts["max_asks"] or int(info.get("max_asks", 12)),
+                "alpha": opts["alpha"],
+            }
+            if kind == "solver":
+                _cache[kind] = NetAgent(net, **options)
+            else:  # the solver with one hand-written rule on top
+                _cache[kind] = RuleNetAgent(
+                    net, name=kind, sure_first=kind == "solver-sure-first",
+                    early_declare=kind != "solver-no-early-declare", **options)
         else:
             raise ValueError(f"unknown player {kind!r}")
     return _cache[kind]
@@ -118,7 +125,7 @@ def main() -> None:
     args = ap.parse_args()
 
     kinds = {args.player, *args.against}
-    if "solver" in kinds and not os.path.exists(args.checkpoint):
+    if any(k.startswith("solver") for k in kinds) and not os.path.exists(args.checkpoint):
         sys.exit(f"no checkpoint at {args.checkpoint}; train one with scripts/train.py "
                  "or use --player heuristic")
     opponents = [o for o in dict.fromkeys(args.against) if o != args.player]
