@@ -26,6 +26,9 @@
 \usepackage{xcolor}
 \usepackage{pgfplots}
 \usepackage{float}
+\usepackage{enumitem}
+% compact bullet lists
+\setlist[itemize]{leftmargin=1.6em, topsep=2pt, itemsep=1pt, parsep=0pt, partopsep=0pt}
 \pgfplotsset{compat=1.17}
 
 \hypersetup{colorlinks=true, linkcolor=black, citecolor=blue!45!black, urlcolor=blue!45!black}
@@ -71,7 +74,7 @@
   reads every card separately and predicts the outcome of the game in a single
   number stayed at the level of a simple rule-based player.  A network with
   5,633 parameters that scores one set
-  at a time from 21 summaries of the belief does: after 2,000 training games it
+  at a time from 21 summaries of the belief does much better: after 2,000 training games it
   beats the rule-based player by $3.40 \pm 0.24$ sets per game (out of nine) and
   the hand-written heuristic by $0.65 \pm 0.31$, each over 400 paired games.
   How the position is presented to the learner mattered far more than the
@@ -86,48 +89,49 @@ asks one opponent for a specific card.  A team scores a set by \emph{declaring}
 which of its members holds each of the six cards, and a wrong declaration gives
 the set to the other team.  Every question and answer is public, so the game is
 about inference: every turn, something is revealed about the asker's own
-hand (See Section 3: Rules), an unsuccessful ask rules a card out of two hands. A player must also judge whether they have enough information to make a declaration. 
+hand (see Section~\ref{sec:game}), and an unsuccessful ask rules a card out of two hands. A player must also judge whether they have enough information to make a declaration. 
 
 Fish is a prime example of what we have learnt this course - how to choose the best action given the current state.  The
 hidden state is extremely large: at the start, one player's view is
-consistent with $45!/(9!)^5 \approx 1.9 \times 10^{28}$ deals.  Each observation limits this search space; they carry hard logical information as well as soft behavioural information (
-players may tend to ask about sets in which they hold several cards).  Teammates
+consistent with $45!/(9!)^5 \approx 1.9 \times 10^{28}$ deals.  Each observation limits this search space; they carry hard logical information as well as soft behavioural information
+(players may tend to ask about sets in which they hold several cards).  Teammates
 cannot communicate except through their public moves.  A game lasts about
 100 moves, and rewards are based on successful sets declared.
 
 We build agents in three layers.  
 \begin{itemize}
     \item The first layer tracks all the hard logical information. E.g. which cards definitely belong to/do not belong to a player.
-    \item The second layer samples the possible deals (based on the first agent's hard restrictions) and gives a weighting based on how likely it is from soft, behavioural patterns.
-    \item The third layer performs a one-step look-ahead to choose the next move. The value of each position is weighted by the probability calculated by the second agent.
+    \item The second layer samples the possible deals (based on the first layer's hard restrictions) and gives a weighting based on how likely it is from soft, behavioural patterns.
+    \item The third layer performs a one-step look-ahead to choose the next move. The value of each position is weighted by the probability calculated by the second layer.
 \end{itemize}
-Every agents share the first two layers but differ in how moves are evaluated.\footnote{Code and training logs:
+All agents share the first two layers but differ in how moves are evaluated.\footnote{Code and training logs:
 \url{https://github.com/mcc-cheng/fishy-RL}}
 
-We make three contributions in the paper. We build a working environment for Fish with a sound, hard
+We make four contributions in the paper. We build a working environment for Fish with a sound, hard
 constraint store and a way to generate possible deals that fit all the known facts
-(Sections~\ref{sec:game} and~\ref{sec:belief}). We build a value function , which is trained by TD($\lambda$) self-play after a warm start
-on the games of a hand-written heuristic, which beats that heuristic it learns from. 
-(Sections~\ref{sec:solver} and~\ref{sec:experiments}). Finally, we demonstrate a negative result:
-a single large network which sees the whole game and outputs a single value does not beat the heuristic-based player (under a similar training budget). 
-(Section~\ref{sec:experiments}).
+(Sections~\ref{sec:game} and~\ref{sec:belief}). We build a value function, trained by TD($\lambda$) self-play after a warm start
+on the games of a hand-written heuristic, which beats the heuristic it learns from 
+(Sections~\ref{sec:solver} and~\ref{sec:experiments}). We demonstrate a negative result:
+a single large network which sees the whole game and outputs a single value does not beat the heuristic-based player under a similar training budget 
+(Section~\ref{sec:experiments}). Finally, we compare the solver's moves with the heuristic's and draw rules of thumb for human players
+(Appendix~\ref{sec:strategy}).
 
 \section{Related work}
 
-Our training recipe is inspired by a few key trades from TD-Gammon (an engine that plays Backgammon) \citep{tesauro1995}, namely, a neural value
+Our training recipe is inspired by a few key ideas from TD-Gammon (an engine that plays Backgammon) \citep{tesauro1995}, namely, a neural value
 function over afterstates, trained on the $\lambda$-returns (a weighted average of the reward of the next move and final winner)
 \citep{sutton1988,suttonbarto2018}. The agent learns by playing against itself, and we only search one move ahead each time.  Later systems, like AlphaZero, scaled self-play to much deeper networks and tree search
-\citep{silver2018}. Given computational,  we use thousands of games on a single CPU.
-\newline\newline
+\citep{silver2018}. Given our limited compute, we use thousands of games on a single CPU.
+
 In general, card games with
 hidden information are often played by
 determinization, which samples complete deals consistent with known information and
 solves it assuming all cards were visible \citep{ginsberg2001,long2010}. This suffers from the problem of strategy fusion, where programs produce overconfident plans because they assume it will know the right move later \citep{frank1998}. We also sample complete deals, but instead, we treat them as a particle belief in the sense of online POMDP planning
 \citep{kaelbling1998,silver2010,kochenderfer2022}. 
-\newline\newline
-Fish is a combination of an \textit{adversarial } and a \textit{cooperative} game. Poker, the former, has been solved to an expert level by equilibrium-finding methods \citep{zinkevich2007,moravcik2017,brown2019}. The Hanabi challenge \citep{bard2020} has led to advacements in
+
+Fish is a combination of an \textit{adversarial} and a \textit{cooperative} game. Poker, the former, is played at an expert level by equilibrium-finding methods \citep{zinkevich2007,moravcik2017,brown2019}. The Hanabi challenge \citep{bard2020} has led to advancements in
 cooperative play in which moves double as signals. We
-are not aware of any published work on Fish itself.
+are not aware of any peer-reviewed work on Fish itself.
 
 \section{Fish as a decision problem}
 \label{sec:game}
@@ -175,26 +179,14 @@ $3^6 = 729$ ways, but only a few moves are worth considering in any position
 This is the first layer, modelling what is certain about each player. For every player $p$ the store holds the set of cards $p$ may hold, the hand
 size, and a value $m_{p,h}$ on the minimum number of cards of a set $h$ in
 $p$'s hand.  
-\newline\newline
+
 When player $a$ asks for card $c$ of set $h$, it shows that $a$ does
 not hold $c$ and that $m_{a,h} \ge 1$.  If the ask fails, the player who was asked does
 not hold $c$ either; if it succeeds, $c$ is now in $a$'s hand and the bounds
 and hand sizes are adjusted.  A declaration removes all of the 6 cards from the store.  
-\newline\newline
+
 After every
-update, five inference rules are applied until nothing changes
-\begin{itemize}
-    \item a card with
-a single possible holder is held by that player
-    \item a player whose located
-cards fill the hand holds nothing else
-    \item a player who can hold only
-$m_{p,h}$ cards of set $h$ holds all of them;
-    \item a player who can hold only
-as many cards as the hand size holds all of them
-    \item if the lower bounds
-add up to the hand size, the player holds exactly $m_{p,h}$ cards of each set.
-\end{itemize}
+update, five inference rules (listed in Appendix~\ref{sec:details}) are applied until nothing changes.
 Each agent
 keeps a private store, initialised with its own hand, and a public one without
 it, which describes what everybody knows.
@@ -253,7 +245,7 @@ information places a card of $h$ in the hand of one particular member of the
 asker's team.  Declaring set $h$ with its most likely assignment, of
 probability $q$, scores $(2q-1) - u_h$, where $u_h \in [-1,1]$ is the current
 worth of the set, computed from the expected number of its cards held by the
-team.  The heuristic players looks one step ahead with these fixed formulae, and plays the highest-scoring move. 
+team.  The heuristic player looks one step ahead with these fixed formulae, and plays the highest-scoring move. 
 
 \section{A learned evaluation}
 \label{sec:solver}
@@ -266,37 +258,9 @@ function trained from games.
 The network looks at one set at a time.  Each undeclared set $h$
 is described by a vector $\phi_h(b) \in [0,1]^{21}$ computed from the player's
 belief $b$, that is, from its two stores and its weighted deals
-(Table~\ref{tab:features}).  Thirteen entries describe the set and eight
+(Table~\ref{tab:features} in Appendix~\ref{sec:details}).  Thirteen entries describe the set and eight
 describe the position as a whole.  The same function can be applied to any player or card, since everything is expressed relative to the player, card or suit. 
 
-\begin{table}[H]
-  \caption{The 21 inputs that describe one set $h$ from one player's point of
-    view, all in $[0,1]$ (card counts are divided by six).  Probabilities and
-    expectations are over the weighted deals of Section~\ref{sec:belief}.}
-  \label{tab:features}
-  \centering
-  \small
-  \begin{tabular}{@{}rp{0.87\linewidth}@{}}
-    \toprule
-    \multicolumn{2}{@{}l}{\emph{About the set}} \\
-    1 & Cards of $h$ in the player's own hand \\
-    2 & Expected number of cards of $h$ held by the player's team \\
-    3--4 & Probability that the team holds all six cards; that the opponents do \\
-    5--6 & Cards of $h$ that the player can place with certainty in its own team; in the other team \\
-    7--8 & The same two counts using public knowledge only \\
-    9--10 & Public lower bound on the cards of $h$ held by the team; by the opponents \\
-    11--12 & Probability that the player to move holds a card of $h$; expected number of such cards \\
-    13 & If the player is to move: the highest success probability among its asks for cards of $h$ \\
-    \midrule
-    \multicolumn{2}{@{}l}{\emph{About the whole position (repeated for every set)}} \\
-    14--16 & Who is to move: the player, a teammate, or an opponent \\
-    17 & Fraction of the nine sets still undeclared \\
-    18--19 & Hand size of the player; of the player to move (divided by 18) \\
-    20 & Share of the cards still in play that the team holds \\
-    21 & If the player is to move: the highest success probability among all its asks \\
-    \bottomrule
-  \end{tabular}
-\end{table}
 
 \paragraph{Value function and choice of move.}
 A network $v_\theta : [0,1]^{21} \to (-1,1)$ predicts how one set will end for
@@ -320,13 +284,8 @@ ahead,
 where $p_a$ is the probability that the opponent holds the card,
 $b_a^{+}$ is the belief after a success and $b_a^{-}$ the belief after a
 failure.  These are obtained by
-applying the hypothetical observation to the stores and keeping the particles (sampled deals) in which that outcome occurs.  For a declaration, $p_a$ is the
-probability of the most likely assignment, multiplied by
-$n_{\mathrm{eff}}/(n_{\mathrm{eff}}+1)$, where
-$n_{\mathrm{eff}} = 1/\sum_n w_n^2$ is the effective sample size.  The candidates are the ten
-asks most likely to succeed and, for every set that the team may hold
-completely, its most likely declaration.  A declaration that the store proves
-correct is played at once.
+applying the hypothetical observation to the stores and keeping the particles (sampled deals) in which that outcome occurs.  A declaration that the store proves
+correct is played at once.  Appendix~\ref{sec:details} lists the candidate moves and how a declaration is scored.
 
 \paragraph{Training.}
 The network is trained with TD($\lambda$) on afterstates.  After each move we
@@ -348,20 +307,9 @@ positions in a replay memory of 40,000 positions \citep{lin1992}.  After each
 game the network takes 16 Adam steps \citep{kingma2015} with learning rate
 $10^{-3}$ and batches of 256 positions on the squared error, averaged over
 undeclared sets.  Training games are stopped after 300 moves, and sets still
-undeclared at that point yield no reward.
-
-Training games are produced in two phases.  In the first 200 games, the
-\emph{warm start}, all six seats are played by the heuristic and $\lambda = 1$,
-so the network learns to predict how sets end under the heuristic's play.  In
-the remaining 1,800 games the network chooses the moves.  In 70\% of these
-games it plays all six seats.  In the other 30\% its team plays a team of
-heuristic players, and only the network's own positions are recorded.  Here
-$\lambda = 0.9$, and with probability $\varepsilon$ a random candidate ask is
-played instead of the best move, with $\varepsilon$ decreasing linearly from
-$0.10$ to $0.02$.  The solver samples $N = 48$ deals per decision and the
-heuristic 100.  The implementation uses Python with PyTorch
-\citep{paszke2019}; generating and learning from the 2,000 games took 53
-minutes on my laptop's CPU.
+undeclared at that point yield no reward.  The schedule of training games (a
+warm start on 200 games of the heuristic, then 1,800 games of self-play mixed
+with games against the heuristic) is given in Appendix~\ref{sec:details}.
 
 \section{Experiments}
 \label{sec:experiments}
@@ -370,7 +318,7 @@ minutes on my laptop's CPU.
 We compare two players by seating one at the even seats and the other at the
 odd seats.  Because some starting hands are just better than others, every deal is played
 twice with the teams exchanged and the two results are averaged.  We report the
-mean set margin per game (sets won - sets lost) with a 95\%
+mean set margin per game (sets won minus sets lost) with a 95\%
 confidence interval over deals with a normal approximation, and the fraction of
 games won.  An evaluation uses 200 deals (400 games), unless stated
 otherwise.  The solver plays greedily with $N = 48$, the heuristic uses
@@ -529,8 +477,8 @@ quantities in Table~\ref{tab:features}.  Third, 5,633
 parameters cannot memorise 40,000 positions.  As for the gain over the
 heuristic, both players rank asks with the same probabilities, but the
 heuristic gives every card the same worth and prices the loss of the turn with
-a fixed formula, whereas the network lets both depend on the position.  We have
-not analysed which situations account for the gain.
+a fixed formula, whereas the network lets both depend on the position.  Appendix~\ref{sec:strategy}
+compares the two players' moves position by position.
 
 \paragraph{Limitations.}
 The main result comes from a single training run.  All opponents are our own
@@ -552,13 +500,147 @@ of each set from a few summaries of the belief with weights shared across sets
 and seats.  Longer training did not help, so further gains are more likely to
 come from what the evaluation sees and from how far the search looks ahead.
 
-% TODO (authors): if the course asks for it, add a short statement of who did what.
-% \section*{Contributions}
+% Required by the course for group projects: a section after the conclusions
+% that explains how each group member contributed.
+\paragraph{Contributions.}
+\textbf{[TO DO, authors: one or two sentences on what each of us did.]}
+
+% Required by the course: an AI disclosure statement at the end of the report,
+% naming the AI tools used and what each was used for.
+% DRAFT.  Check every clause against what you actually did, add any other tool
+% you used, and put it in your own words.
+\paragraph{AI disclosure.}
+We used Claude Code (Anthropic) to generate, revise and debug the code; to
+suggest changes to the design of the solver; to analyse the results of our
+runs; and to prepare a first draft of this report, including its tables and
+figure, which we then revised.
 
 {\small
 \setlength{\bibsep}{4pt plus 1pt}
 \bibliographystyle{plainnat}
 \bibliography{references}
 }
+
+\appendix
+
+\section{What the solver's play suggests for human players}
+\label{sec:strategy}
+
+To turn the solver's play into advice that a person can use, we looked at where
+it departs from the heuristic.  We replayed 100 games between the two (solver
+margin $+0.58$ sets per game).  At each of the 4,539 solver decisions with a
+real choice (no proven declaration and at least one legal ask) we asked the
+heuristic for its move in the same position, and described both moves with one
+common belief of 150 sampled deals.  The two players choose the same move in
+only 25\% of these positions.  We then tested two of the solver's habits by
+overruling them with a fixed rule and playing the modified solver under the
+protocol of Section~\ref{sec:experiments}.  Four lessons follow.
+\begin{itemize}
+    \item \textbf{Remembering what is certain is not enough.}  The rule-based
+    player keeps the same exact record of the game as the solver and takes
+    every card it can locate, yet it loses 92\% of its games against the
+    solver (Table~\ref{tab:main}).  What it lacks is a way to choose among
+    asks when no card is certain: there it asks at random.
+    \item \textbf{Take a card you are sure of before you gamble.}  In 65\% of
+    the compared positions the heuristic's ask was certain to succeed under
+    the common belief (probability at least 0.99).  In 46\% of those the
+    solver chose an uncertain ask instead, one that succeeds with probability
+    0.46 on average.
+    This costs it sets: a variant that always asks for a card which its store
+    proves an opponent to hold, when there is one, beats the unmodified solver
+    by $0.18 \pm 0.14$ sets per game (840 of 1,600 games won, on 800 deals).
+    A successful ask keeps the turn, so the gamble can still be made
+    afterwards; the solver, which looks only one move ahead, apparently
+    undervalues this.
+    \item \textbf{When nothing is certain, build on the sets where your team is
+    strong.}  The heuristic asks for the card it is most likely to get.  In
+    the 722 positions without a certain ask in which the two players pick
+    different sets, the solver's ask is less likely to succeed (0.25 against
+    0.39 on average), but in 74\% of them it is in the set of which its team
+    holds more cards (4.0 against 3.3 expected cards).  In these 100 games the
+    solver also made more proven declarations, 4.07 per game against 3.72.  We
+    did not test this habit in isolation.  It is the main candidate for the
+    source of the solver's edge, because imposing either of the two fixed
+    rules leaves the margin against the heuristic about where it was
+    ($+0.64 \pm 0.25$ and $+0.51 \pm 0.30$ sets over 400 games).
+    \item \textbf{Declaring a set you are two-thirds sure of made no
+    measurable difference.}  The solver declares a set it cannot prove 0.64
+    times per game, mostly near the end, and is right in 43 of 64 cases.  A
+    variant that may not do so while it still has a legal ask is neither
+    measurably stronger nor weaker ($+0.10 \pm 0.26$ sets against the
+    unmodified solver over 400 games), so there is no need to hold such a
+    declaration back and no reason to rush it.
+\end{itemize}
+These lessons come from games between our own programs.  None of them has been
+tested with or against human players.
+
+\section{Implementation details}
+\label{sec:details}
+
+\paragraph{Inference rules of the constraint store.}
+The five rules applied after every update:
+\begin{itemize}
+    \item a card with
+a single possible holder is held by that player
+    \item a player whose located
+cards fill the hand holds nothing else
+    \item a player who can hold only
+$m_{p,h}$ cards of set $h$ holds all of them;
+    \item a player who can hold only
+as many cards as the hand size holds all of them
+    \item if the lower bounds
+add up to the hand size, the player holds exactly $m_{p,h}$ cards of each set.
+\end{itemize}
+
+\begin{table}[H]
+  \caption{The 21 inputs that describe one set $h$ from one player's point of
+    view, all in $[0,1]$ (card counts are divided by six).  Probabilities and
+    expectations are over the weighted deals of Section~\ref{sec:belief}.}
+  \label{tab:features}
+  \centering
+  \small
+  \begin{tabular}{@{}rp{0.87\linewidth}@{}}
+    \toprule
+    \multicolumn{2}{@{}l}{\emph{About the set}} \\
+    1 & Cards of $h$ in the player's own hand \\
+    2 & Expected number of cards of $h$ held by the player's team \\
+    3--4 & Probability that the team holds all six cards; that the opponents do \\
+    5--6 & Cards of $h$ that the player can place with certainty in its own team; in the other team \\
+    7--8 & The same two counts using public knowledge only \\
+    9--10 & Public lower bound on the cards of $h$ held by the team; by the opponents \\
+    11--12 & Probability that the player to move holds a card of $h$; expected number of such cards \\
+    13 & If the player is to move: the highest success probability among its asks for cards of $h$ \\
+    \midrule
+    \multicolumn{2}{@{}l}{\emph{About the whole position (repeated for every set)}} \\
+    14--16 & Who is to move: the player, a teammate, or an opponent \\
+    17 & Fraction of the nine sets still undeclared \\
+    18--19 & Hand size of the player; of the player to move (divided by 18) \\
+    20 & Share of the cards still in play that the team holds \\
+    21 & If the player is to move: the highest success probability among all its asks \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{Candidate moves.}
+For a declaration, $p_a$ is the
+probability of the most likely assignment, multiplied by
+$n_{\mathrm{eff}}/(n_{\mathrm{eff}}+1)$, where
+$n_{\mathrm{eff}} = 1/\sum_n w_n^2$ is the effective sample size.  The candidates are the ten
+asks most likely to succeed and, for every set that the team may hold
+completely, its most likely declaration.
+
+\paragraph{Training schedule.}
+Training games are produced in two phases.  In the first 200 games, the
+\emph{warm start}, all six seats are played by the heuristic and $\lambda = 1$,
+so the network learns to predict how sets end under the heuristic's play.  In
+the remaining 1,800 games the network chooses the moves.  In 70\% of these
+games it plays all six seats.  In the other 30\% its team plays a team of
+heuristic players, and only the network's own positions are recorded.  Here
+$\lambda = 0.9$, and with probability $\varepsilon$ a random candidate ask is
+played instead of the best move, with $\varepsilon$ decreasing linearly from
+$0.10$ to $0.02$.  The solver samples $N = 48$ deals per decision and the
+heuristic 100.  The implementation uses Python with PyTorch
+\citep{paszke2019}; generating and learning from the 2,000 games took 53
+minutes on a laptop CPU.
 
 \end{document}
